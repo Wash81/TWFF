@@ -1,92 +1,70 @@
 ---
-import { Container, FeatureCard } from '@components/odyssey-theme';
-
 import Layout from '../layouts/Page.astro';
 import HomeHeroSection from '../components/sections/heros/HomeHeroSection.astro';
+import PillarsSection from '../components/sections/PillarsSection.astro';
+import GiveBand from '../components/sections/GiveBand.astro';
 ---
 
 <Layout>
 	<HomeHeroSection />
-	<Container>
-		<section class="feature-card__section">
-			<h2>Landing Pages</h2>
-			<p>
-				Use one of our landing pages to jumpstart your website or
-				ad campaign.
-			</p>
-			<div class="feature-card__grid">
-				<FeatureCard href="/landing-pages/landing-1" title="Landing Page 1" imgSrc="/assets/images/home/screenshots/landing-1">
-				</FeatureCard>
-				<FeatureCard href="/landing-pages/landing-2" title="Landing Page 2" imgSrc="/assets/images/home/screenshots/landing-2">
-				</FeatureCard>
-			</div>
-		</section>
-	</Container>
 
-	<Container>
-		<section class="feature-card__section">
-			<h2>Company Pages</h2>
-			<p>
-				Use one of our prebuilt company pages for your about page, contact page,
-				legal pages, blog posts, etc.
-			</p>
-			<div class="feature-card__grid">
-				<FeatureCard href="/company/about" title="About Page" imgSrc="/assets/images/home/screenshots/about">
-				</FeatureCard>
-				<FeatureCard href="/company/contact" title="Contact Page" imgSrc="/assets/images/home/screenshots/contact">
-				</FeatureCard>
-				<FeatureCard href="/blog/" title="Blog Page" imgSrc="/assets/images/home/screenshots/blog">
-				</FeatureCard>
-				<FeatureCard
-					href="/blog/posts/remote-work-mental-health"
-					title="Blog Post"
-          imgSrc="/assets/images/home/screenshots/blog-post"
-				>
-				</FeatureCard>
-				<FeatureCard
-					href="/company/legal"
-					imgSrc="/assets/images/home/screenshots/legal"
-					title="Legal Page"
-				>
-				</FeatureCard>
+	<section class="mission">
+		<div class="mission__inner">
+			<div>
+				<p class="eyebrow">Our mission</p>
+				<h2>Skills, stability and support for every family</h2>
 			</div>
-		</section>
-	</Container>
+			<div>
+				<p class="lead">
+					The Washington Family Foundation creates pathways to opportunity for children
+					and adults in underserved communities. Through education, workforce training,
+					and community outreach, we help families build skills, stability, and the
+					support they need to thrive, today and for generations to come.
+				</p>
+				<a class="btn-outline-navy" href="/about">About the Foundation</a>
+			</div>
+		</div>
+	</section>
 
-	<Container>
-		<section class="feature-card__section">
-			<h2>Theme Pages</h2>
-			<p>Learn more about how to set up and use the Odyssey Theme.</p>
-			<div class="feature-card__grid">
-				<FeatureCard
-					href="/theme/get-started"
-					imgSrc="/assets/images/home/screenshots/get-started"
-					title="Get Started"
-				>
-				</FeatureCard>
-				<FeatureCard
-					href="/theme/style-guide"
-					imgSrc="/assets/images/home/screenshots/style-guide"
-					title="Style Guide"
-				>
-				</FeatureCard>
-			</div>
-		</section>
-	</Container>
+	<PillarsSection eyebrow="What we do" title="Three pillars, one goal">
+		<p class="pillars-lead">
+			We support every member of the family, from the classroom to the workplace to the neighborhood.
+		</p>
+	</PillarsSection>
+
+	<section class="vision on-navy">
+		<div class="vision__inner">
+			<p class="eyebrow">Our vision</p>
+			<p class="vision__quote">
+				A future where every family, whatever its starting point, has the opportunity
+				to thrive and lift up the community around it.
+			</p>
+		</div>
+	</section>
+
+	<GiveBand />
 </Layout>
 
 <style>
-	.feature-card__section {
-		margin: var(--section-margin) auto;
+	.mission__inner {
+		max-width: 1200px; margin: 0 auto; padding: 72px 24px;
+		display: grid; grid-template-columns: 1fr 1.3fr; gap: 48px; align-items: start;
 	}
-	.feature-card__grid {
-		display: grid;
-		grid-template-columns: repeat(2, 1fr);
-		gap: var(--theme-grid-gap);
+	.mission h2 { font-size: clamp(1.7rem, 3vw, 2.2rem); text-wrap: balance; }
+	.lead { font-size: 1.15rem; line-height: 1.7; color: #2A3240; margin-bottom: 1.5rem; }
+	.pillars-lead { max-width: 40rem; color: #2A3240; }
+	.vision { background: var(--brand-navy); color: #FFFFFF; }
+	.vision__inner { max-width: 960px; margin: 0 auto; padding: 72px 24px; text-align: center; }
+	.vision__quote {
+		margin: 0;
+		font-family: var(--theme-font-family-serif);
+		font-weight: 600;
+		font-size: clamp(1.4rem, 2.6vw, 2rem);
+		line-height: 1.35;
+		text-wrap: balance;
 	}
 	@media (max-width: 768px) {
-		.feature-card__grid {
-			grid-template-columns: 1fr;
-		}
+		.mission__inner { grid-template-columns: 1fr; gap: 16px; padding: 48px 16px; }
+		.vision__inner { padding: 56px 16px; }
 	}
 </style>
