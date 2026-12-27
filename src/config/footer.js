@@ -1,6 +1,8 @@
 // Add your organization's social profiles here, e.g.
 // { name: 'Facebook', url: 'https://facebook.com/yourpage', icon: 'mdi:facebook' },
-export const footerSocials = [];
+export const footerSocials = [
+	{ name: 'Facebook', url: 'https://www.facebook.com/TWFFINC', icon: 'mdi:facebook' },
+];
 
 export const footerLists = [
 	{
