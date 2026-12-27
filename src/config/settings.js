@@ -6,4 +6,6 @@ export default {
 	enableThemeSwitcher: false,
 	showPlug: false,
 	email: `info@twffinc.org`,
+	phone: `(313) 808-0209`,
+	phoneHref: `tel:+13138080209`,
 };

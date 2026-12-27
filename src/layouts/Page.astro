@@ -38,6 +38,7 @@ const { seo } = Astro.props as Props;
 		<div slot="logo" class="footer-brand">
 			<Logo reversed size={76} />
 			<p class="footer-email"><a href={`mailto:${settings.email}`}>{settings.email}</a></p>
+			<p class="footer-email"><a href={settings.phoneHref}>{settings.phone}</a></p>
 		</div>
 	</Footer>
 </Layout>
