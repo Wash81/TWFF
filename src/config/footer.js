@@ -2,6 +2,7 @@
 // { name: 'Facebook', url: 'https://facebook.com/yourpage', icon: 'mdi:facebook' },
 export const footerSocials = [
 	{ name: 'Facebook', url: 'https://www.facebook.com/TWFFINC', icon: 'mdi:facebook' },
+	{ name: 'Instagram', url: 'https://www.instagram.com/twffinc/', icon: 'mdi:instagram' },
 ];
 
 export const footerLists = [
