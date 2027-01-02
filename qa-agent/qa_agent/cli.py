@@ -12,8 +12,8 @@ import webbrowser
 from pathlib import Path
 
 from . import server
-from .agent import AgentError, ask
-from .store import Store, data_dir, parse_pairs
+from .agent import AgentError, ask, grade
+from .store import Store, data_dir, parse_entries
 
 
 def call(method: str, path: str) -> bool:
@@ -93,6 +93,40 @@ def answer_file(path: Path, output: Path, store: Store) -> int:
     return 1 if failed else 0
 
 
+def quiz(store: Store, topic: str) -> int:
+    print("Type your answer and press Enter. Leave it empty if you don't know. Ctrl+C stops.")
+    try:
+        while True:
+            state = store.next_quiz(topic)
+            card = state["card"]
+            if not state["total"]:
+                print("No saved questions" + (f" in the topic '{topic}'." if topic else "."))
+                return 1
+            if not card:
+                when = time.strftime("%A %d %B at %H:%M", time.localtime(state["next_due"]))
+                print(f"\nAll done for now. The next review is {when}.")
+                return 0
+            print(f"\n[{state['due']} to review, {state['new']} new]  {card['topic']}")
+            response = input(f"{card['question']}\n> ")
+            entry = store.entry(card["id"])
+            try:
+                marked = grade(entry, response)
+                print(f"\n{marked['verdict'].capitalize()}. {marked['feedback']}")
+                default = "y" if marked["verdict"] == "correct" else "n"
+            except AgentError as e:
+                print(f"\n{e} Compare the answers yourself.")
+                default = ""
+            print(f"Saved answer: {entry['answer']}")
+            choice = ""
+            while choice not in ("y", "n"):
+                hint = f", Enter = {default}" if default else ""
+                choice = input(f"Did you know it? (y/n{hint}) ").strip().lower()[:1] or default
+            store.record_quiz(card["id"], choice == "y")
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped. Your progress is saved.")
+        return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="qa-agent", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -104,9 +138,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("add", help="save one question and answer")
     p.add_argument("question")
     p.add_argument("answer")
+    p.add_argument("--topic", default="", help="group it under a quiz topic")
     p = sub.add_parser("import", help="save many from a .csv or .json file")
     p.add_argument("file", type=Path)
     sub.add_parser("list", help="show saved questions and answers")
+    p = sub.add_parser("quiz", help="practise your saved questions")
+    p.add_argument("--topic", default="", help="only this topic")
     p = sub.add_parser("remove", help="delete a saved entry by its id")
     p.add_argument("id", type=int)
     p = sub.add_parser("start", help="run in the background and open your private page")
@@ -137,12 +174,14 @@ def run(args) -> int:
     elif args.command == "answer-file":
         return answer_file(args.file, args.output, Store())
     elif args.command == "add":
-        Store().add([(args.question, args.answer)])
+        Store().add([(args.question, args.answer, args.topic)])
         print("Saved.")
     elif args.command == "import":
         text = args.file.read_text(encoding="utf-8-sig")
-        count = Store().add(parse_pairs(text, args.file.suffix.lower() == ".json"))
+        count = Store().add(parse_entries(text, args.file.suffix.lower() == ".json"))
         print(f"Saved {count} questions and answers.")
+    elif args.command == "quiz":
+        return quiz(Store(), args.topic)
     elif args.command == "list":
         for e in Store().entries():
             print(f"[{e['id']}] {e['question']}\n    {e['answer']}")

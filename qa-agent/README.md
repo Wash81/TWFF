@@ -28,11 +28,11 @@ qa-agent stop
 ```
 
 You can close the terminal; it keeps running until you stop it or restart the computer. On the page
-you can ask questions, save or import answers, and read past answers.
+you can ask questions, quiz yourself, save or import answers, and read past answers.
 
 ## Your questions and answers
 
-Put them in a CSV file with `question` and `answer` columns (see `questions.example.csv`), or a JSON
+Put them in a CSV file with `question` and `answer` columns, and a `topic` column if you like (see `questions.example.csv`), or a JSON
 list of `{"question": "...", "answer": "..."}`. Importing a question again replaces its answer.
 
 ```bash
@@ -41,6 +41,20 @@ qa-agent add "Who is our supplier?" "Acme Ltd"
 qa-agent list
 qa-agent remove 3
 ```
+
+## Quiz mode
+
+Open **Quiz me** on your page, or run:
+
+```bash
+qa-agent quiz
+qa-agent quiz --topic "The Jewels"
+```
+
+It asks a saved question, Claude marks your answer against the saved one and says what you missed,
+and you decide whether it counts as known. Missed questions come back in the same sitting. Known
+ones return after 1, 3, 7, 14, then 30 days. Without a Claude connection it shows the saved answer
+and you mark yourself.
 
 ## Use it from the terminal
 

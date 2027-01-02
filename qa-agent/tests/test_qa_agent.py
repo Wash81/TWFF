@@ -1,5 +1,6 @@
 import http.client
 import json
+import sqlite3
 import threading
 import time
 from types import SimpleNamespace as NS
@@ -7,7 +8,8 @@ from types import SimpleNamespace as NS
 import pytest
 
 from qa_agent import agent, server
-from qa_agent.store import Store, parse_pairs
+from qa_agent import store as store_module
+from qa_agent.store import Store, parse_entries
 
 
 @pytest.fixture
@@ -34,31 +36,32 @@ class FakeClient:
 
 
 def test_search_ranks_stems_and_survives_odd_input(store):
-    store.add([("How do I request a refund?", "Email us"), ("Opening hours?", "9 to 5")])
+    store.add([("How do I request a refund?", "Email us", ""), ("Opening hours?", "9 to 5", "")])
     assert store.search("refunds requested")[0]["answer"] == "Email us"
     assert store.search('"); DROP * OR NEAR(') == []
     assert store.search("???") == []
 
 
 def test_readding_updates_answer_and_index(store):
-    store.add([("Hours?", "nine")])
-    store.add([("hours?", "ten")])
+    store.add([("Hours?", "nine", "Shop")])
+    store.add([("hours?", "ten", "")])
     assert [e["answer"] for e in store.entries()] == ["ten"]
+    assert store.entries()[0]["topic"] == "Shop"
     assert store.search("nine") == []
     assert store.remove(store.entries()[0]["id"])
     assert store.search("ten") == []
 
 
-def test_parse_pairs():
-    assert parse_pairs('\ufeffQuestion,Answer\nq,"a,\nb"\n', False) == [("q", "a,\nb")]
-    assert parse_pairs('[{"question": "q", "answer": 4}]', True) == [("q", "4")]
+def test_parse_entries():
+    assert parse_entries('\ufeffQuestion,Answer\nq,"a,\nb"\n', False) == [("q", "a,\nb", "")]
+    assert parse_entries('[{"question": "q", "answer": 4, "topic": "t"}]', True) == [("q", "4", "t")]
     for bad, is_json in [("foo,bar\n1,2\n", False), ("question,answer\n", False), ("{}", True)]:
         with pytest.raises(ValueError):
-            parse_pairs(bad, is_json)
+            parse_entries(bad, is_json)
 
 
 def test_agent_uses_database_resumes_pause_and_collects_sources(store):
-    store.add([("Refund window?", "30 days")])
+    store.add([("Refund window?", "30 days", "")])
     call = NS(type="tool_use", id="t1", input={"query": "refund"})
     client = FakeClient(
         reply("tool_use", text("Let me look. "), call),
@@ -81,10 +84,54 @@ def test_incomplete_replies_are_errors(store, stop):
         agent.ask("q", store, FakeClient(reply(stop, text("partial"))))
 
 
+def test_database_from_before_topics_still_opens(tmp_path):
+    db = sqlite3.connect(tmp_path / "old.db")
+    db.execute("CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+               "question TEXT NOT NULL UNIQUE COLLATE NOCASE, answer TEXT NOT NULL)")
+    db.execute("INSERT INTO entries(question, answer) VALUES ('q', 'a')")
+    db.commit()
+    db.close()
+    assert Store(tmp_path / "old.db").entries() == [{"id": 1, "question": "q", "answer": "a", "topic": ""}]
+
+
+def test_quiz_schedule(store, monkeypatch):
+    now = [1000]
+    monkeypatch.setattr(store_module.time, "time", lambda: now[0])
+    assert store.next_quiz() == {"card": None, "due": 0, "new": 0, "total": 0, "next_due": None}
+    store.add([("one", "1", "A"), ("two", "2", "B")])
+    assert "answer" not in store.next_quiz("A")["card"]
+    store.record_quiz(1, True)
+    assert store.next_quiz("A")["card"] is None
+    assert store.next_quiz("A")["next_due"] == 1000 + 86400
+    store.record_quiz(2, False)
+    assert store.next_quiz()["card"]["id"] == 2  # missed ones come back in the same sitting
+    now[0] += 86400
+    store.record_quiz(1, True)
+    assert store.next_quiz("A")["next_due"] == now[0] + 3 * 86400
+    store.record_quiz(1, False)
+    assert store.next_quiz("A")["card"]["id"] == 1
+    store.remove(1)
+    assert store.next_quiz()["total"] == 1
+    with pytest.raises(ValueError):
+        store.record_quiz(1, True)
+
+
+def test_grading():
+    entry = {"question": "q", "answer": "a"}
+    client = FakeClient(reply("end_turn", text('{"verdict": "partial", "feedback": "Almost."}')))
+    assert agent.grade(entry, "x", client)["verdict"] == "partial"
+    assert agent.grade(entry, "  ", FakeClient())["verdict"] == "incorrect"  # no API call
+    with pytest.raises(agent.AgentError):
+        agent.grade(entry, "x", FakeClient(reply("schema_enforcement_failed", text("{"))))
+
+
 @pytest.fixture
 def web(store):
+    def fail_to_grade(entry, response):
+        raise agent.AgentError("Offline.")
+
     answerer = lambda q, s: agent.Answer(q.upper(), [])
-    srv = server.Server(store, "secret", port=0, answerer=answerer)
+    srv = server.Server(store, "secret", port=0, answerer=answerer, grader=fail_to_grade)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     def request(method, path, body=None, cookie="qa_agent=secret", **headers):
@@ -126,3 +173,13 @@ def test_bad_requests_are_reported(web):
                        ("import", {"name": "x.csv", "text": "nope"})]:
         response, data = web("POST", f"/api/{path}", body)
         assert response.status == 400 and json.loads(data)["error"]
+
+
+def test_quiz_works_when_grading_is_unavailable(web):
+    web("POST", "/api/add", {"question": "q", "answer": "a", "topic": "T"})
+    card = json.loads(web("POST", "/api/quiz/next", {"topic": "T"})[1])["card"]
+    marked = json.loads(web("POST", "/api/quiz/check", {"id": card["id"], "response": "x"})[1])
+    assert marked["answer"] == "a" and marked["verdict"] == ""
+    assert web("POST", "/api/quiz/record", {"id": card["id"], "knew_it": True})[0].status == 200
+    assert json.loads(web("POST", "/api/quiz/next", {})[1])["card"] is None
+    assert web("POST", "/api/quiz/record", {"id": 99, "knew_it": True})[0].status == 400

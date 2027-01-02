@@ -13,8 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from .agent import AgentError, ask
-from .store import Store, data_dir, parse_pairs
+from .agent import AgentError, ask, grade
+from .store import Store, data_dir, parse_entries
 
 HOST = "127.0.0.1"  # never 0.0.0.0: other devices must not be able to connect
 PORT = int(os.environ.get("QA_AGENT_PORT", "8765"))
@@ -122,10 +122,22 @@ class Handler(BaseHTTPRequestHandler):
             self.server.pool.submit(self.server.answer, job, question)
             return {"id": job}
         if path == "/api/add":
-            return {"saved": store.add([(body["question"], body["answer"])])}
+            return {"saved": store.add([(body["question"], body["answer"], body.get("topic", ""))])}
         if path == "/api/import":
             is_json = body["name"].lower().endswith(".json")
-            return {"saved": store.add(parse_pairs(body["text"], is_json))}
+            return {"saved": store.add(parse_entries(body["text"], is_json))}
+        if path == "/api/quiz/next":
+            return store.next_quiz(body.get("topic", ""))
+        if path == "/api/quiz/check":
+            entry = store.entry(int(body["id"]))
+            try:
+                marked = self.server.grader(entry, body["response"])
+            except AgentError as e:  # still show the answer so the person can mark it
+                marked = {"verdict": "", "feedback": f"{e} Compare the answers yourself."}
+            return {"answer": entry["answer"], **marked}
+        if path == "/api/quiz/record":
+            store.record_quiz(int(body["id"]), body["knew_it"] is True)
+            return {}
         if path == "/api/remove":
             return {"removed": store.remove(int(body["id"]))}
         if path == "/api/clear-history":
@@ -142,9 +154,10 @@ class Server(ThreadingHTTPServer):
     # On Windows, address reuse would let a second copy share the port.
     allow_reuse_address = os.name != "nt"
 
-    def __init__(self, store: Store, token: str, port: int = PORT, answerer=ask):
+    def __init__(self, store: Store, token: str, port: int = PORT, answerer=ask, grader=grade):
         super().__init__((HOST, port), Handler)
-        self.store, self.token, self.answerer = store, token, answerer
+        self.store, self.token = store, token
+        self.answerer, self.grader = answerer, grader
         self.pool = ThreadPoolExecutor(max_workers=3)
 
     def answer(self, job: int, question: str) -> None:

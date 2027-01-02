@@ -8,12 +8,13 @@
   * { box-sizing: border-box; }
   body { font: 16px/1.55 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; background: light-dark(#fff, #16191d); color: light-dark(#1b1f24, #e7eaee); }
   h1 { font-size: 1.25rem; margin: 0 0 1rem; }
-  textarea, input { width: 100%; font: inherit; padding: .6rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  textarea, input, select { width: 100%; font: inherit; padding: .6rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
   label { display: block; margin: .6rem 0 .2rem; }
   button { font: inherit; padding: .45rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
   button.main { background: var(--accent); border-color: var(--accent); color: light-dark(#fff, #0d1f1d); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .row { display: flex; gap: .6rem; align-items: center; margin-top: .6rem; flex-wrap: wrap; }
+  [hidden] { display: none !important; }
   .item { border-top: 1px solid var(--line); padding: 1rem 0; overflow-wrap: anywhere; }
   .q { font-weight: 600; }
   .a { white-space: pre-wrap; margin-top: .4rem; }
@@ -25,6 +26,23 @@
   summary { cursor: pointer; }
 </style>
 <h1>Q&amp;A agent</h1>
+<details id="quiz">
+  <summary>Quiz me</summary>
+  <label for="topic">Topic</label>
+  <select id="topic"><option value="">All topics</option></select>
+  <p id="progress" class="soft"></p>
+  <form id="check" hidden>
+    <label id="card" class="q" for="response"></label>
+    <textarea id="response" rows="2"></textarea>
+    <div class="row"><button class="main" id="checkbtn">Check my answer</button><span class="soft">Leave it empty if you don't know</span></div>
+  </form>
+  <div id="result" hidden>
+    <div id="verdict" class="q" role="status"></div>
+    <div id="feedback"></div>
+    <div id="correct" class="a"></div>
+    <div class="row"><button id="knew">I knew it</button><button id="missed">I missed it</button></div>
+  </div>
+</details>
 <form id="ask">
   <label for="question">Your question</label>
   <textarea id="question" rows="3" required autofocus></textarea>
@@ -36,6 +54,7 @@
   <form id="add">
     <label for="newq">Question</label><input id="newq" required>
     <label for="newa">Answer</label><textarea id="newa" rows="2" required></textarea>
+    <label for="newt">Topic (optional)</label><input id="newt">
     <div class="row"><button>Save</button></div>
   </form>
   <label for="file">Import a .csv or .json file with question and answer columns</label>
@@ -74,6 +93,9 @@ async function refresh() {
 }
 function draw(state) {
   $("count").textContent = state.entries.length;
+  const topics = [...new Set(state.entries.map(e => e.topic).filter(Boolean))].sort(), chosen = $("topic").value;
+  $("topic").replaceChildren(new Option("All topics", ""), ...topics.map(t => new Option(t, t)));
+  $("topic").value = topics.includes(chosen) ? chosen : "";
   $("clear").hidden = !state.history.length;
   $("entries").replaceChildren(...state.entries.map(e => {
     const d = el("div", "item"), b = el("button", "", "Delete");
@@ -102,9 +124,57 @@ function draw(state) {
 }
 $("ask").onsubmit = async e => { e.preventDefault(); if (await act("ask", { question: $("question").value })) $("question").value = ""; };
 $("question").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("ask").requestSubmit(); };
-$("add").onsubmit = async e => { e.preventDefault(); if (await act("add", { question: $("newq").value, answer: $("newa").value }, () => "Saved.")) e.target.reset(); };
+$("add").onsubmit = async e => { e.preventDefault(); if (await act("add", { question: $("newq").value, answer: $("newa").value, topic: $("newt").value }, () => "Saved.")) e.target.reset(); };
 $("file").onchange = async e => { const f = e.target.files[0]; if (f) await act("import", { name: f.name, text: await f.text() }, d => `Saved ${d.saved} questions and answers.`); e.target.value = ""; };
 $("clear").onclick = () => confirm("Clear all asked questions and their answers?") && act("clear-history", {});
+
+let card = null;
+function quizError(e) { $("progress").textContent = e instanceof TypeError ? "The agent is not running. Start it with: qa-agent start" : e.message; }
+async function nextCard() {
+  $("result").hidden = $("check").hidden = true;
+  try {
+    const s = await post("quiz/next", { topic: $("topic").value });
+    card = s.card;
+    $("progress").textContent = !s.total ? "Save or import some questions first."
+      : card ? `${s.due} to review, ${s.new} new, ${s.total} in total`
+      : `All done for now. The next review is ${new Date(s.next_due * 1000).toLocaleString()}.`;
+    if (!card) return;
+    $("card").textContent = card.question;
+    $("response").value = "";
+    $("response").readOnly = false;
+    $("checkbtn").parentElement.hidden = $("check").hidden = false;
+    $("response").focus();
+  } catch (e) { quizError(e); }
+}
+$("quiz").ontoggle = () => { if ($("quiz").open && !card) nextCard(); };
+$("topic").onchange = nextCard;
+$("response").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("check").requestSubmit(); };
+$("check").onsubmit = async e => {
+  e.preventDefault();
+  const asked = card;
+  $("checkbtn").disabled = true; $("checkbtn").textContent = "Checking…";
+  try {
+    const r = await post("quiz/check", { id: asked.id, response: $("response").value });
+    if (card !== asked) return; // the topic changed while this was being marked
+    $("verdict").textContent = { correct: "Correct", partial: "Partly right", incorrect: "Not quite" }[r.verdict] || "";
+    $("feedback").textContent = r.feedback;
+    $("correct").textContent = "Saved answer: " + r.answer;
+    $("response").readOnly = true;
+    $("checkbtn").parentElement.hidden = true;
+    $("result").hidden = false;
+    $("knew").className = r.verdict === "correct" ? "main" : "";
+    $("missed").className = r.verdict && r.verdict !== "correct" ? "main" : "";
+    (r.verdict === "correct" ? $("knew") : $("missed")).focus();
+  } catch (err) { quizError(err); }
+  finally { $("checkbtn").disabled = false; $("checkbtn").textContent = "Check my answer"; }
+};
+async function record(knew) {
+  $("knew").disabled = $("missed").disabled = true;
+  try { await post("quiz/record", { id: card.id, knew_it: knew }); await nextCard(); } catch (e) { quizError(e); }
+  finally { $("knew").disabled = $("missed").disabled = false; }
+}
+$("knew").onclick = () => record(true);
+$("missed").onclick = () => record(false);
 refresh();
 </script>
 </html>
