@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qa-agent"
+version = "0.1.0"
+description = "Private question-answering agent: your own Q&A database plus web search"
+requires-python = ">=3.10"
+dependencies = ["anthropic>=2.25,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+qa-agent = "qa_agent.cli:main"
+
+[tool.setuptools]
+packages = ["qa_agent"]
+
+[tool.setuptools.package-data]
+qa_agent = ["page.html"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
